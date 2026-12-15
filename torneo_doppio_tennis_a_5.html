@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tennis Club 5 - Classifica Doppio a Rotazione</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        court: {
+                            900: '#0f291e',
+                            800: '#163a2b',
+                            700: '#1e4d3a',
+                            600: '#27664c',
+                            100: '#e7f3ed',
+                            50: '#f3f9f6',
+                        },
+                        ball: {
+                            400: '#d4e157',
+                            500: '#c0ca33',
+                            600: '#afb42b',
+                        },
+                        clay: {
+                            500: '#d96b43',
+                            600: '#c25934',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f4f6f5;
+            color: #1a2421;
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        /* Custom scrollbar for tables */
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-ball-400 selection:text-court-900">
+
+    <!-- Header -->
+    <header class="bg-court-900 text-white shadow-lg sticky top-0 z-30 border-b border-court-700">
+        <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-ball-400 text-court-900 flex items-center justify-center shadow-inner shrink-0">
+                    <!-- Tennis Ball SVG -->
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M18.8 5.2a9.9 9.9 0 0 0 0 13.6" />
+                        <path d="M5.2 5.2a9.9 9.9 0 0 1 0 13.6" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight flex items-center gap-2">
+                        Doppio a 5 <span class="text-xs font-semibold uppercase tracking-wider bg-court-700 text-ball-400 px-2 py-0.5 rounded-full">1 Set</span>
+                    </h1>
+                    <p class="text-xs text-court-100/80 hidden sm:block">Punti games + bonus vittoria bilanciati per classifica</p>
+                </div>
+            </div>
+
+            <!-- Action Toolbar -->
+            <div class="flex items-center gap-2">
+                <button onclick="openPlayersModal()" class="flex items-center gap-1.5 bg-court-800 hover:bg-court-700 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-xl border border-court-600 transition cursor-pointer">
+                    <i data-lucide="users" class="w-4 h-4 text-ball-400"></i>
+                    <span>Giocatori</span>
+                </button>
+                <button onclick="openRulesModal()" class="flex items-center gap-1.5 bg-court-800 hover:bg-court-700 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-xl border border-court-600 transition cursor-pointer" title="Regolamento e Coefficienti">
+                    <i data-lucide="scale" class="w-4 h-4 text-ball-400"></i>
+                    <span class="hidden md:inline">Regole & Coeff.</span>
+                </button>
+                <div class="relative" id="dataMenuWrapper">
+                    <button onclick="toggleDataMenu()" class="flex items-center gap-1.5 bg-court-800 hover:bg-court-700 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-xl border border-court-600 transition cursor-pointer" title="Backup e Dati">
+                        <i data-lucide="database" class="w-4 h-4 text-ball-400"></i>
+                        <span class="hidden sm:inline">Dati</span>
+                    </button>
+                    <!-- Dropdown menu -->
+                    <div id="dataMenu" class="hidden absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 text-slate-700 z-40">
+                        <button onclick="exportData()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-slate-50 flex items-center gap-2.5 transition">
+                            <i data-lucide="download" class="w-4 h-4 text-court-700"></i> Esporta Backup (JSON)
+                        </button>
+                        <label class="w-full text-left px-4 py-2.5 text-sm hover:bg-slate-50 flex items-center gap-2.5 transition cursor-pointer">
+                            <i data-lucide="upload" class="w-4 h-4 text-court-700"></i> Importa Backup (JSON)
+                            <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importData(event)">
+                        </label>
+                        <div class="my-1 border-t border-slate-100"></div>
+                        <button onclick="confirmLoadSampleData()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-amber-50 text-amber-700 flex items-center gap-2.5 transition">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i> Carica Dati Simulati
+                        </button>
+                        <button onclick="confirmResetTournament()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-red-50 text-red-600 flex items-center gap-2.5 transition">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i> Azzera Partite
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-court-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-court-700 flex items-center gap-3 text-sm font-medium">
+            <span id="toastIcon" class="w-2.5 h-2.5 rounded-full bg-ball-400"></span>
+            <span id="toastMessage">Operazione completata</span>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
+
+        <!-- Top Grid: Classifica (Left/Top) + Nuova Partita (Right/Bottom) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- CLASSIFICA SECTION (7 cols on lg) -->
+            <section class="lg:col-span-7 bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-court-50 to-white">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="trophy" class="w-5 h-5 text-court-700"></i>
+                            <h2 class="text-lg font-bold text-slate-900">Classifica Generale</h2>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">Il coefficiente si applica alla partita successiva in base alla posizione attuale</p>
+                    </div>
+
+                    <!-- Sort Toggle -->
+                    <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 text-xs font-semibold">
+                        <button id="sortByTotalBtn" onclick="setSortMode('total')" class="px-3 py-1.5 rounded-lg bg-white text-court-800 shadow-xs transition cursor-pointer">
+                            Punti Totali
+                        </button>
+                        <button id="sortByAvgBtn" onclick="setSortMode('avg')" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                            Media / Partita
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Standings Table -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50/70">
+                                <th class="py-3 pl-5 pr-2 w-12 text-center">Pos</th>
+                                <th class="py-3 px-3">Giocatore</th>
+                                <th class="py-3 px-2 text-center" title="Moltiplicatore applicato nella prossima partita">Coeff. Next</th>
+                                <th class="py-3 px-3 text-right">Punti Tot</th>
+                                <th class="py-3 px-3 text-right">Media</th>
+                                <th class="py-3 px-3 text-center">PG / V</th>
+                                <th class="py-3 pl-2 pr-5 text-right hidden sm:table-cell">Games</th>
+                            </tr>
+                        </thead>
+                        <tbody id="standingsBody" class="divide-y divide-slate-100 text-sm">
+                            <!-- Populated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Legend Footer -->
+                <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                    <span><strong>PG:</strong> Partite Giocate &bull; <strong>V:</strong> Set Vinti</span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-court-600"></span> 1°: 0.85x &rarr; 5°: 1.20x
+                    </span>
+                </div>
+            </section>
+
+            <!-- REGISTRA PARTITA SECTION (5 cols on lg) -->
+            <section class="lg:col-span-5 bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="p-5 sm:p-6 border-b border-slate-100 bg-court-900 text-white flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-bold flex items-center gap-2">
+                            <i data-lucide="plus-circle" class="w-5 h-5 text-ball-400"></i>
+                            <span id="formTitle">Registra Partita</span>
+                        </h2>
+                        <p class="text-xs text-court-100/80 mt-0.5">Doppio 2 vs 2 &bull; 1 giocatore a riposo</p>
+                    </div>
+                    <button id="cancelEditBtn" onclick="cancelEditMatch()" class="hidden text-xs bg-white/10 hover:bg-white/20 text-white px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+                        Annulla modifica
+                    </button>
+                </div>
+
+                <form id="matchForm" onsubmit="handleSaveMatch(event)" class="p-5 sm:p-6 space-y-5">
+                    <input type="hidden" id="editingMatchId" value="">
+
+                    <!-- Date & Status Row -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Data Partita</label>
+                            <input type="date" id="matchDate" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-court-600 focus:bg-white transition">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Stato del Set</label>
+                            <select id="matchStatus" onchange="updateFormUI()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-court-600 focus:bg-white transition">
+                                <option value="completed">Completata (+3 pt vittoria)</option>
+                                <option value="incomplete">Incompiuta (solo games)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Teams Selection -->
+                    <div class="space-y-3">
+                        <!-- Coppia A -->
+                        <div class="p-3.5 rounded-2xl bg-court-50/80 border border-court-200/80 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold uppercase tracking-wider text-court-800 flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-court-700"></span> Coppia A
+                                </span>
+                                <div class="flex items-center gap-2">
+                                    <label for="gamesA" class="text-xs font-semibold text-slate-600">Games:</label>
+                                    <input type="number" id="gamesA" min="0" max="15" value="6" required oninput="updateFormUI()" class="w-16 px-2.5 py-1 text-center font-bold text-base bg-white border border-court-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-court-600 tabular-nums">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <select id="playerA1" onchange="onPlayerSelectChange('A1')" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-court-600"></select>
+                                <select id="playerA2" onchange="onPlayerSelectChange('A2')" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-court-600"></select>
+                            </div>
+                        </div>
+
+                        <!-- Coppia B -->
+                        <div class="p-3.5 rounded-2xl bg-amber-50/60 border border-amber-200/80 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-clay-500"></span> Coppia B
+                                </span>
+                                <div class="flex items-center gap-2">
+                                    <label for="gamesB" class="text-xs font-semibold text-slate-600">Games:</label>
+                                    <input type="number" id="gamesB" min="0" max="15" value="4" required oninput="updateFormUI()" class="w-16 px-2.5 py-1 text-center font-bold text-base bg-white border border-amber-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-clay-500 tabular-nums">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <select id="playerB1" onchange="onPlayerSelectChange('B1')" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-clay-500"></select>
+                                <select id="playerB2" onchange="onPlayerSelectChange('B2')" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-clay-500"></select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tie-Break Winner Selector (Only shown when completed & games are equal e.g. 6-6) -->
+                    <div id="tieBreakBox" class="hidden p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 space-y-2">
+                        <div class="flex items-center gap-2 text-xs font-bold text-indigo-900">
+                            <i data-lucide="award" class="w-4 h-4 text-indigo-600"></i>
+                            <span>Parità di games (es. 6-6): chi ha vinto il tie-break?</span>
+                        </div>
+                        <p class="text-[11px] text-indigo-700 leading-snug">Il tie-break non assegna +1 game, ma determina chi riceve i <strong>+3 punti</strong> di bonus vittoria.</p>
+                        <div class="grid grid-cols-2 gap-2 pt-1">
+                            <label class="flex items-center justify-center gap-2 p-2 rounded-xl border border-indigo-200 bg-white cursor-pointer text-xs font-semibold text-slate-800 has-[:checked]:bg-indigo-600 has-[:checked]:text-white has-[:checked]:border-indigo-600 transition">
+                                <input type="radio" name="tieBreakWinner" value="A" checked onchange="updateFormUI()" class="hidden">
+                                <span>Vince Coppia A</span>
+                            </label>
+                            <label class="flex items-center justify-center gap-2 p-2 rounded-xl border border-indigo-200 bg-white cursor-pointer text-xs font-semibold text-slate-800 has-[:checked]:bg-indigo-600 has-[:checked]:text-white has-[:checked]:border-indigo-600 transition">
+                                <input type="radio" name="tieBreakWinner" value="B" onchange="updateFormUI()" class="hidden">
+                                <span>Vince Coppia B</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Resting Player Indicator -->
+                    <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200/70 text-xs">
+                        <span class="text-slate-500 font-medium flex items-center gap-1.5">
+                            <i data-lucide="coffee" class="w-4 h-4 text-slate-400"></i> Giocatore a riposo:
+                        </span>
+                        <span id="restingPlayerBadge" class="font-bold text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+                            -
+                        </span>
+                    </div>
+
+                    <!-- Live Points Preview Box -->
+                    <div class="p-3.5 rounded-2xl bg-slate-900 text-white space-y-2.5">
+                        <div class="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400 font-bold">
+                            <span>Anteprima Punti Partita</span>
+                            <span id="previewContextLabel" class="text-ball-400">Classifica attuale</span>
+                        </div>
+                        <div id="livePreviewGrid" class="grid grid-cols-2 gap-2 text-xs">
+                            <!-- Populated dynamically by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Validation Warning -->
+                    <div id="formError" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700"></div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="submitMatchBtn" class="w-full py-3 px-4 bg-court-700 hover:bg-court-800 active:scale-[0.99] text-white font-bold text-sm rounded-2xl shadow-md shadow-court-900/10 flex items-center justify-center gap-2 transition cursor-pointer">
+                        <i data-lucide="check-circle-2" class="w-4 h-4 text-ball-400"></i>
+                        <span id="submitBtnText">Salva Partita e Aggiorna Classifica</span>
+                    </button>
+                </form>
+            </section>
+        </div>
+
+        <!-- STORICO PARTITE SECTION -->
+        <section class="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="history" class="w-5 h-5 text-court-700"></i>
+                        Storico Partite Giocate
+                        <span id="matchCountBadge" class="ml-1 text-xs font-bold bg-court-100 text-court-800 px-2.5 py-0.5 rounded-full">0</span>
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Ogni partita mostra i coefficienti esatti applicati in base alla classifica di quel momento</p>
+                </div>
+            </div>
+
+            <div id="matchHistoryList" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="max-w-6xl w-full mx-auto px-4 py-6 text-center text-xs text-slate-400">
+        Dati salvati automaticamente nel browser &bull; Usa il menu <strong>Dati</strong> in alto per esportare un backup JSON.
+    </footer>
+
+    <!-- MODAL: GESTIONE GIOCATORI -->
+    <div id="playersModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div class="p-5 bg-court-900 text-white flex items-center justify-between">
+                <h3 class="font-bold text-base flex items-center gap-2">
+                    <i data-lucide="users" class="w-5 h-5 text-ball-400"></i> I 5 Giocatori del Torneo
+                </h3>
+                <button onclick="closePlayersModal()" class="text-white/70 hover:text-white p-1 rounded-lg cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="savePlayerNames(event)" class="p-5 space-y-4">
+                <p class="text-xs text-slate-500">Modifica i nomi dei 5 partecipanti. La classifica e lo storico partite si aggiorneranno automaticamente.</p>
+                <div id="playerInputsContainer" class="space-y-2.5">
+                    <!-- Inputs generated by JS -->
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closePlayersModal()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Annulla</button>
+                    <button type="submit" class="px-4 py-2 text-sm font-bold bg-court-700 hover:bg-court-800 text-white rounded-xl transition cursor-pointer">Salva Nomi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: REGOLAMENTO & COEFFICIENTI -->
+    <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+            <div class="p-5 bg-court-900 text-white flex items-center justify-between shrink-0">
+                <h3 class="font-bold text-base flex items-center gap-2">
+                    <i data-lucide="scale" class="w-5 h-5 text-ball-400"></i> Regolamento Punteggi & Bilanciamento
+                </h3>
+                <button onclick="closeRulesModal()" class="text-white/70 hover:text-white p-1 rounded-lg cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-4 text-sm text-slate-700">
+                <div class="p-3.5 rounded-2xl bg-court-50 border border-court-200 space-y-1.5">
+                    <h4 class="font-bold text-court-900">1. Punti Base della Partita (1 Set)</h4>
+                    <ul class="list-disc pl-5 space-y-1 text-xs text-slate-700">
+                        <li><strong>Games vinti:</strong> <code>+1 punto</code> per ogni game vinto dalla coppia.</li>
+                        <li><strong>Tie-Break:</strong> sul 6-6 il tie-break <strong>non</strong> assegna un game aggiuntivo (si inserisce 6-6 e si indica chi ha vinto il tie-break).</li>
+                        <li><strong>Bonus Vittoria:</strong> <code>+3 punti</code> ai due giocatori della coppia vincitrice, <strong>solo</strong> se la partita è completata.</li>
+                        <li><strong>Partita Incompiuta:</strong> se il tempo scade prima della fine del set, si assegnano solo i punti dei games effettivamente vinti (nessun bonus vittoria).</li>
+                    </ul>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                    <h4 class="font-bold text-slate-900">2. Fattore Bilanciamento Classifica</h4>
+                    <p class="text-xs text-slate-600">Prima dell'inizio di ogni partita si guarda la posizione in classifica di ciascuno dei 4 giocatori in campo e si moltiplica il suo punteggio base per il relativo coefficiente:</p>
+                    <div class="grid grid-cols-5 gap-1.5 text-center pt-1">
+                        <div class="p-2 rounded-xl bg-white border border-slate-200">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">1° Posto</div>
+                            <div class="font-extrabold text-clay-600 text-sm mt-0.5">0.85x</div>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white border border-slate-200">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">2° Posto</div>
+                            <div class="font-extrabold text-amber-600 text-sm mt-0.5">0.95x</div>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white border border-slate-200">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">3° Posto</div>
+                            <div class="font-extrabold text-slate-700 text-sm mt-0.5">1.00x</div>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white border border-slate-200">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">4° Posto</div>
+                            <div class="font-extrabold text-court-600 text-sm mt-0.5">1.10x</div>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white border border-slate-200">
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">5° Posto</div>
+                            <div class="font-extrabold text-court-800 text-sm mt-0.5">1.20x</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900">
+                    <strong>Formula esatta:</strong><br>
+                    <code>Punti = (Games Vinti + Bonus Vittoria) × Coefficiente Pre-Partita</code><br>
+                    <span class="text-[11px] text-amber-800 mt-1 block">Nota: nella prima partita del torneo (tutti a 0 punti), si applica la posizione iniziale (1°-5°). Modificando o eliminando una partita passata, l'app ricalcola automaticamente tutta la storia cronologica.</span>
+                </div>
+            </div>
+            <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end shrink-0">
+                <button onclick="closeRulesModal()" class="px-5 py-2 bg-court-800 text-white text-sm font-bold rounded-xl hover:bg-court-900 transition cursor-pointer">Ho capito</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: CONFERMA PERSONALIZZATA (No window.confirm) -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full shadow-2xl border border-slate-200 p-5 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 id="confirmTitle" class="font-bold text-slate-900 text-base">Conferma azione</h3>
+                    <p id="confirmText" class="text-xs text-slate-600 mt-1 leading-relaxed">Sei sicuro di voler procedere?</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Annulla</button>
+                <button id="confirmOkBtn" class="px-4 py-2 text-xs font-bold bg-red-600 hover:bg-red-700 text-white rounded-xl transition cursor-pointer">Conferma</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // STATE & CONSTANTS
+        // ==========================================
+        const STORAGE_KEY = 'tennis_doppio_5_data_v1';
+
+        // Coefficienti per posizione pre-partita (indice 0 = 1° posto ... indice 4 = 5° posto)
+        const RANK_MULTIPLIERS = [0.85, 0.95, 1.00, 1.10, 1.20];
+
+        const DEFAULT_PLAYERS = [
+            { id: 'p1', name: 'Marco' },
+            { id: 'p2', name: 'Luca' },
+            { id: 'p3', name: 'Andrea' },
+            { id: 'p4', name: 'Matteo' },
+            { id: 'p5', name: 'Davide' }
+        ];
+
+        let appState = {
+            players: JSON.parse(JSON.stringify(DEFAULT_PLAYERS)),
+            matches: [] // Array of match objects
+        };
+
+        let sortMode = 'total'; // 'total' | 'avg'
+        let calculatedMatches = []; // Matches enriched with pre-match ranks & points breakdown
+        let currentStandings = [];  // Current leaderboard sorted by rank (1st to 5th)
+
+        // ==========================================
+        // INITIALIZATION & PERSISTENCE
+        // ==========================================
+        function initApp() {
+            loadFromStorage();
+            setDefaultDate();
+            recalculateLeague();
+            populatePlayerSelects();
+            renderAll();
+            lucide.createIcons();
+
+            // Close dropdown if clicking outside
+            document.addEventListener('click', (e) => {
+                const wrapper = document.getElementById('dataMenuWrapper');
+                const menu = document.getElementById('dataMenu');
+                if (wrapper && !wrapper.contains(e.target)) {
+                    menu.classList.add('hidden');
+                }
+            });
+        }
+
+        function loadFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed.players) && parsed.players.length === 5) {
+                        appState.players = parsed.players;
+                    }
+                    if (Array.isArray(parsed.matches)) {
+                        appState.matches = parsed.matches;
+                    }
+                }
+            } catch (err) {
+                console.error('Errore lettura localStorage:', err);
+            }
+        }
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (err) {
+                console.error('Errore salvataggio localStorage:', err);
+                showToast('Attenzione: impossibile salvare nei dati locali del browser.');
+            }
+        }
+
+        function setDefaultDate() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('matchDate').value = today;
+        }
+
+        // ==========================================
+        // CHRONOLOGICAL RECALCULATION ENGINE
+        // ==========================================
+        /**
+         * Sorts players to determine exact rank (1st to 5th) at any point in time.
+         * Tie-breakers:
+         * 1. Total Points (desc)
+         * 2. Average Points per match (desc)
+         * 3. Games difference (won - lost) (desc)
+         * 4. Games won (desc)
+         * 5. Initial player index (asc)
+         */
+        function sortStandingsForRanking(statsMap) {
+            return appState.players
+                .map((p, idx) => {
+                    const st = statsMap[p.id];
+                    const avg = st.played > 0 ? st.points / st.played : 0;
+                    const gameDiff = st.gamesWon - st.gamesLost;
+                    return {
+                        ...p,
+                        initialIdx: idx,
+                        ...st,
+                        avgPoints: avg,
+                        gameDiff
+                    };
+                })
+                .sort((a, b) => {
+                    if (Math.abs(b.points - a.points) > 0.0001) return b.points - a.points;
+                    if (Math.abs(b.avgPoints - a.avgPoints) > 0.0001) return b.avgPoints - a.avgPoints;
+                    if (b.gameDiff !== a.gameDiff) return b.gameDiff - a.gameDiff;
+                    if (b.gamesWon !== a.gamesWon) return b.gamesWon - a.gamesWon;
+                    return a.initialIdx - b.initialIdx;
+                });
+        }
+
+        /**
+         * Replays all matches in chronological order so each match uses
+         * the exact leaderboard ranking immediately before that match was played.
+         */
+        function recalculateLeague() {
+            // Sort matches chronologically by date, then by creation timestamp/order
+            const orderedMatches = [...appState.matches].sort((a, b) => {
+                if (a.date !== b.date) return a.date.localeCompare(b.date);
+                return (a.createdAt || 0) - (b.createdAt || 0);
+            });
+
+            // Initialize zeroed stats for all 5 players
+            const statsMap = {};
+            appState.players.forEach(p => {
+                statsMap[p.id] = {
+                    points: 0,
+                    played: 0,
+                    wins: 0,
+                    gamesWon: 0,
+                    gamesLost: 0
+                };
+            });
+
+            calculatedMatches = orderedMatches.map(match => {
+                // 1. Determine standings BEFORE this match
+                const preStandings = sortStandingsForRanking(statsMap);
+                const preRankMap = {}; // playerId -> { rank: 1..5, multiplier: 0.85..1.20 }
+                preStandings.forEach((p, idx) => {
+                    preRankMap[p.id] = {
+                        rank: idx + 1,
+                        multiplier: RANK_MULTIPLIERS[idx]
+                    };
+                });
+
+                // 2. Determine winning pair (if completed)
+                let winnerPair = null; // 'A' | 'B' | null
+                if (match.isCompleted) {
+                    if (match.gamesA > match.gamesB) {
+                        winnerPair = 'A';
+                    } else if (match.gamesB > match.gamesA) {
+                        winnerPair = 'B';
+                    } else {
+                        // Equal games (e.g. 6-6), tie-break winner decides the +3 win bonus
+                        winnerPair = match.tieBreakWinner || 'A';
+                    }
+                }
+
+                // 3. Calculate points for each of the 4 active players
+                const playerBreakdowns = {};
+                const activeIds = [...match.teamA, ...match.teamB];
+                const restingPlayer = appState.players.find(p => !activeIds.includes(p.id));
+
+                match.teamA.forEach(pid => {
+                    const rankInfo = preRankMap[pid] || { rank: 3, multiplier: 1.0 };
+                    const wonSet = match.isCompleted && winnerPair === 'A';
+                    const winBonus = wonSet ? 3 : 0;
+                    const basePoints = match.gamesA + winBonus;
+                    const finalPoints = roundPoints(basePoints * rankInfo.multiplier);
+
+                    playerBreakdowns[pid] = {
+                        team: 'A',
+                        rankBefore: rankInfo.rank,
+                        multiplier: rankInfo.multiplier,
+                        gamesWon: match.gamesA,
+                        winBonus,
+                        basePoints,
+                        finalPoints,
+                        wonSet
+                    };
+
+                    // Update running stats
+                    statsMap[pid].points = roundPoints(statsMap[pid].points + finalPoints);
+                    statsMap[pid].played += 1;
+                    if (wonSet) statsMap[pid].wins += 1;
+                    statsMap[pid].gamesWon += match.gamesA;
+                    statsMap[pid].gamesLost += match.gamesB;
+                });
+
+                match.teamB.forEach(pid => {
+                    const rankInfo = preRankMap[pid] || { rank: 3, multiplier: 1.0 };
+                    const wonSet = match.isCompleted && winnerPair === 'B';
+                    const winBonus = wonSet ? 3 : 0;
+                    const basePoints = match.gamesB + winBonus;
+                    const finalPoints = roundPoints(basePoints * rankInfo.multiplier);
+
+                    playerBreakdowns[pid] = {
+                        team: 'B',
+                        rankBefore: rankInfo.rank,
+                        multiplier: rankInfo.multiplier,
+                        gamesWon: match.gamesB,
+                        winBonus,
+                        basePoints,
+                        finalPoints,
+                        wonSet
+                    };
+
+                    // Update running stats
+                    statsMap[pid].points = roundPoints(statsMap[pid].points + finalPoints);
+                    statsMap[pid].played += 1;
+                    if (wonSet) statsMap[pid].wins += 1;
+                    statsMap[pid].gamesWon += match.gamesB;
+                    statsMap[pid].gamesLost += match.gamesA;
+                });
+
+                return {
+                    ...match,
+                    winnerPair,
+                    restingPlayerId: restingPlayer ? restingPlayer.id : null,
+                    breakdown: playerBreakdowns
+                };
+            });
+
+            // Final current standings (always ranked 1st to 5th by official points rule)
+            currentStandings = sortStandingsForRanking(statsMap).map((p, idx) => ({
+                ...p,
+                officialRank: idx + 1,
+                nextMultiplier: RANK_MULTIPLIERS[idx]
+            }));
+        }
+
+        function roundPoints(num) {
+            return Math.round(num * 100) / 100;
+        }
+
+        function formatNum(num) {
+            return Number.isInteger(num) ? num.toString() : num.toFixed(2).replace(/\.?0+$/, '');
+        }
+
+        // ==========================================
+        // RENDERING: STANDINGS TABLE
+        // ==========================================
+        function setSortMode(mode) {
+            sortMode = mode;
+            const totalBtn = document.getElementById('sortByTotalBtn');
+            const avgBtn = document.getElementById('sortByAvgBtn');
+
+            if (mode === 'total') {
+                totalBtn.className = 'px-3 py-1.5 rounded-lg bg-white text-court-800 shadow-xs transition cursor-pointer';
+                avgBtn.className = 'px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
+            } else {
+                avgBtn.className = 'px-3 py-1.5 rounded-lg bg-white text-court-800 shadow-xs transition cursor-pointer';
+                totalBtn.className = 'px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
+            }
+            renderStandings();
+        }
+
+        function renderStandings() {
+            const tbody = document.getElementById('standingsBody');
+            let displayList = [...currentStandings];
+
+            if (sortMode === 'avg') {
+                displayList.sort((a, b) => {
+                    if (Math.abs(b.avgPoints - a.avgPoints) > 0.0001) return b.avgPoints - a.avgPoints;
+                    return b.points - a.points;
+                });
+            }
+
+            tbody.innerHTML = displayList.map((player) => {
+                const rank = player.officialRank;
+                let rankBadgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
+                if (rank === 1) rankBadgeClass = 'bg-ball-400 text-court-900 border-ball-500 font-extrabold shadow-xs';
+                else if (rank === 2) rankBadgeClass = 'bg-slate-200 text-slate-800 border-slate-300 font-bold';
+                else if (rank === 3) rankBadgeClass = 'bg-amber-100 text-amber-900 border-amber-200 font-bold';
+
+                // Multiplier badge styling
+                let multClass = 'bg-slate-100 text-slate-700';
+                if (player.nextMultiplier < 1) multClass = 'bg-clay-500/10 text-clay-600 border border-clay-500/20';
+                else if (player.nextMultiplier > 1) multClass = 'bg-court-600/10 text-court-700 border border-court-600/20';
+
+                const isTotalPrimary = sortMode === 'total';
+
+                return `
+                    <tr class="hover:bg-slate-50/90 transition">
+                        <td class="py-3.5 pl-5 pr-2 text-center">
+                            <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs border ${rankBadgeClass}">
+                                ${rank}°
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-3">
+                            <div class="font-bold text-slate-900">${escapeHtml(player.name)}</div>
+                            <div class="text-[11px] text-slate-400 sm:hidden">Games: ${player.gamesWon}-${player.gamesLost}</div>
+                        </td>
+                        <td class="py-3.5 px-2 text-center">
+                            <span class="inline-block px-2 py-0.5 rounded-lg text-xs font-bold tabular-nums ${multClass}">
+                                ${player.nextMultiplier.toFixed(2)}x
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-3 text-right tabular-nums ${isTotalPrimary ? 'font-extrabold text-base text-court-800' : 'font-semibold text-slate-600'}">
+                            ${formatNum(player.points)}
+                        </td>
+                        <td class="py-3.5 px-3 text-right tabular-nums ${!isTotalPrimary ? 'font-extrabold text-base text-court-800' : 'font-semibold text-slate-600'}">
+                            ${player.played > 0 ? player.avgPoints.toFixed(2) : '0.00'}
+                        </td>
+                        <td class="py-3.5 px-3 text-center tabular-nums text-xs">
+                            <span class="font-bold text-slate-800">${player.played}</span>
+                            <span class="text-slate-400 mx-0.5">/</span>
+                            <span class="font-semibold text-court-700">${player.wins}V</span>
+                        </td>
+                        <td class="py-3.5 pl-2 pr-5 text-right tabular-nums text-xs text-slate-500 hidden sm:table-cell">
+                            <span class="text-slate-800 font-semibold">${player.gamesWon}</span>-${player.gamesLost}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // FORM LOGIC & LIVE PREVIEW
+        // ==========================================
+        function populatePlayerSelects() {
+            const selectIds = ['playerA1', 'playerA2', 'playerB1', 'playerB2'];
+            const currentValues = selectIds.map(id => document.getElementById(id).value);
+
+            selectIds.forEach((id, index) => {
+                const select = document.getElementById(id);
+                select.innerHTML = appState.players.map(p =>
+                    `<option value="${p.id}">${escapeHtml(p.name)}</option>`
+                ).join('');
+
+                // Restore valid selection or assign distinct default player
+                if (currentValues[index] && appState.players.some(p => p.id === currentValues[index])) {
+                    select.value = currentValues[index];
+                } else {
+                    select.value = appState.players[index].id;
+                }
+            });
+
+            updateFormUI();
+        }
+
+        function onPlayerSelectChange(changedSlot) {
+            // Auto-swap if user selects a player already chosen in another slot
+            const slots = ['A1', 'A2', 'B1', 'B2'];
+            const changedEl = document.getElementById('player' + changedSlot);
+            const newVal = changedEl.value;
+
+            // Find all currently selected values
+            const values = {};
+            slots.forEach(s => values[s] = document.getElementById('player' + s).value);
+
+            // Check if newVal exists in another slot
+            const duplicateSlot = slots.find(s => s !== changedSlot && values[s] === newVal);
+            if (duplicateSlot) {
+                // Find the player ID that is currently NOT in any of the 4 slots
+                const usedIds = Object.values(values);
+                const unusedPlayer = appState.players.find(p => !usedIds.includes(p.id));
+                if (unusedPlayer) {
+                    document.getElementById('player' + duplicateSlot).value = unusedPlayer.id;
+                }
+            }
+
+            updateFormUI();
+        }
+
+        /**
+         * Determines what the pre-match rankings are for the match currently being created/edited.
+         */
+        function getPreMatchStandingsForForm() {
+            const editingId = document.getElementById('editingMatchId').value;
+            const dateVal = document.getElementById('matchDate').value;
+
+            // If we are not editing and date is >= latest match, currentStandings is exact!
+            if (!editingId) {
+                const isLatest = calculatedMatches.length === 0 ||
+                    dateVal >= calculatedMatches[calculatedMatches.length - 1].date;
+                if (isLatest) {
+                    return {
+                        standings: currentStandings,
+                        isHistoricalInsert: false
+                    };
+                }
+            }
+
+            // Otherwise, simulate standings up to the point right before this match
+            const editingMatch = editingId ? appState.matches.find(m => m.id === editingId) : null;
+            const targetCreatedAt = editingMatch ? editingMatch.createdAt : Date.now();
+
+            const priorMatches = appState.matches
+                .filter(m => m.id !== editingId)
+                .filter(m => {
+                    if (m.date < dateVal) return true;
+                    if (m.date === dateVal && (m.createdAt || 0) < targetCreatedAt) return true;
+                    return false;
+                })
+                .sort((a, b) => {
+                    if (a.date !== b.date) return a.date.localeCompare(b.date);
+                    return (a.createdAt || 0) - (b.createdAt || 0);
+                });
+
+            const statsMap = {};
+            appState.players.forEach(p => {
+                statsMap[p.id] = { points: 0, played: 0, wins: 0, gamesWon: 0, gamesLost: 0 };
+            });
+
+            priorMatches.forEach(m => {
+                const pre = sortStandingsForRanking(statsMap);
+                const rankMap = {};
+                pre.forEach((p, i) => rankMap[p.id] = RANK_MULTIPLIERS[i]);
+
+                let wPair = null;
+                if (m.isCompleted) {
+                    wPair = m.gamesA > m.gamesB ? 'A' : (m.gamesB > m.gamesA ? 'B' : (m.tieBreakWinner || 'A'));
+                }
+
+                m.teamA.forEach(pid => {
+                    const won = m.isCompleted && wPair === 'A';
+                    const pts = roundPoints((m.gamesA + (won ? 3 : 0)) * rankMap[pid]);
+                    statsMap[pid].points = roundPoints(statsMap[pid].points + pts);
+                    statsMap[pid].played++;
+                    if (won) statsMap[pid].wins++;
+                    statsMap[pid].gamesWon += m.gamesA;
+                    statsMap[pid].gamesLost += m.gamesB;
+                });
+
+                m.teamB.forEach(pid => {
+                    const won = m.isCompleted && wPair === 'B';
+                    const pts = roundPoints((m.gamesB + (won ? 3 : 0)) * rankMap[pid]);
+                    statsMap[pid].points = roundPoints(statsMap[pid].points + pts);
+                    statsMap[pid].played++;
+                    if (won) statsMap[pid].wins++;
+                    statsMap[pid].gamesWon += m.gamesB;
+                    statsMap[pid].gamesLost += m.gamesA;
+                });
+            });
+
+            const simulated = sortStandingsForRanking(statsMap).map((p, idx) => ({
+                ...p,
+                officialRank: idx + 1,
+                nextMultiplier: RANK_MULTIPLIERS[idx]
+            }));
+
+            return {
+                standings: simulated,
+                isHistoricalInsert: true
+            };
+        }
+
+        function updateFormUI() {
+            const pA1 = document.getElementById('playerA1').value;
+            const pA2 = document.getElementById('playerA2').value;
+            const pB1 = document.getElementById('playerB1').value;
+            const pB2 = document.getElementById('playerB2').value;
+
+            const selectedIds = [pA1, pA2, pB1, pB2];
+            const uniqueIds = new Set(selectedIds);
+
+            // Resting player badge
+            const restingBadge = document.getElementById('restingPlayerBadge');
+            if (uniqueIds.size === 4) {
+                const resting = appState.players.find(p => !uniqueIds.has(p.id));
+                restingBadge.textContent = resting ? resting.name : '-';
+                restingBadge.className = 'font-bold text-court-900 bg-ball-400/40 px-2.5 py-1 rounded-lg border border-ball-500/50';
+            } else {
+                restingBadge.textContent = 'Seleziona 4 giocatori diversi';
+                restingBadge.className = 'font-bold text-red-700 bg-red-50 px-2.5 py-1 rounded-lg border border-red-200';
+            }
+
+            // Show/hide Tie-Break box
+            const status = document.getElementById('matchStatus').value;
+            const isCompleted = status === 'completed';
+            const gamesA = parseInt(document.getElementById('gamesA').value, 10) || 0;
+            const gamesB = parseInt(document.getElementById('gamesB').value, 10) || 0;
+
+            const tieBreakBox = document.getElementById('tieBreakBox');
+            if (isCompleted && gamesA === gamesB) {
+                tieBreakBox.classList.remove('hidden');
+            } else {
+                tieBreakBox.classList.add('hidden');
+            }
+
+            // Determine winner pair for preview
+            let winnerPair = null;
+            if (isCompleted) {
+                if (gamesA > gamesB) winnerPair = 'A';
+                else if (gamesB > gamesA) winnerPair = 'B';
+                else {
+                    const checkedRadio = document.querySelector('input[name="tieBreakWinner"]:checked');
+                    winnerPair = checkedRadio ? checkedRadio.value : 'A';
+                }
+            }
+
+            // Live Preview Calculation
+            const { standings: refStandings, isHistoricalInsert } = getPreMatchStandingsForForm();
+            document.getElementById('previewContextLabel').textContent = isHistoricalInsert
+                ? 'Classifica alla data del match'
+                : 'Classifica attuale';
+
+            const previewGrid = document.getElementById('livePreviewGrid');
+            const slots = [
+                { pid: pA1, team: 'A', games: gamesA },
+                { pid: pA2, team: 'A', games: gamesA },
+                { pid: pB1, team: 'B', games: gamesB },
+                { pid: pB2, team: 'B', games: gamesB }
+            ];
+
+            previewGrid.innerHTML = slots.map(slot => {
+                const pInfo = refStandings.find(p => p.id === slot.pid);
+                if (!pInfo) return '';
+
+                const won = isCompleted && winnerPair === slot.team;
+                const bonus = won ? 3 : 0;
+                const base = slot.games + bonus;
+                const total = roundPoints(base * pInfo.nextMultiplier);
+
+                return `
+                    <div class="p-2.5 rounded-xl bg-slate-800/90 border border-slate-700/80 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="font-bold text-white truncate flex items-center gap-1.5">
+                                <span class="w-1.5 h-1.5 rounded-full ${slot.team === 'A' ? 'bg-ball-400' : 'bg-clay-500'}"></span>
+                                ${escapeHtml(pInfo.name)}
+                            </div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">
+                                ${pInfo.officialRank}° (${pInfo.nextMultiplier.toFixed(2)}x) &bull; ${slot.games}g${won ? '+3v' : ''}
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <span class="text-sm font-extrabold text-ball-400 tabular-nums">+${formatNum(total)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function handleSaveMatch(event) {
+            event.preventDefault();
+            const errorBox = document.getElementById('formError');
+            errorBox.classList.add('hidden');
+
+            const pA1 = document.getElementById('playerA1').value;
+            const pA2 = document.getElementById('playerA2').value;
+            const pB1 = document.getElementById('playerB1').value;
+            const pB2 = document.getElementById('playerB2').value;
+
+            const uniquePlayers = new Set([pA1, pA2, pB1, pB2]);
+            if (uniquePlayers.size !== 4) {
+                errorBox.textContent = 'Devi selezionare 4 giocatori diversi per comporre le due coppie.';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+
+            const date = document.getElementById('matchDate').value;
+            const isCompleted = document.getElementById('matchStatus').value === 'completed';
+            const gamesA = parseInt(document.getElementById('gamesA').value, 10);
+            const gamesB = parseInt(document.getElementById('gamesB').value, 10);
+
+            if (isNaN(gamesA) || isNaN(gamesB) || gamesA < 0 || gamesB < 0) {
+                errorBox.textContent = 'Inserisci un numero valido di games (0 o superiore).';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+
+            let tieBreakWinner = null;
+            if (isCompleted && gamesA === gamesB) {
+                const checkedRadio = document.querySelector('input[name="tieBreakWinner"]:checked');
+                tieBreakWinner = checkedRadio ? checkedRadio.value : 'A';
+            }
+
+            const editingId = document.getElementById('editingMatchId').value;
+
+            if (editingId) {
+                const idx = appState.matches.findIndex(m => m.id === editingId);
+                if (idx !== -1) {
+                    appState.matches[idx] = {
+                        ...appState.matches[idx],
+                        date,
+                        teamA: [pA1, pA2],
+                        teamB: [pB1, pB2],
+                        gamesA,
+                        gamesB,
+                        isCompleted,
+                        tieBreakWinner
+                    };
+                }
+                cancelEditMatch(false);
+                showToast('Partita aggiornata e classifica ricalcolata!');
+            } else {
+                const newMatch = {
+                    id: 'm_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                    createdAt: Date.now(),
+                    date,
+                    teamA: [pA1, pA2],
+                    teamB: [pB1, pB2],
+                    gamesA,
+                    gamesB,
+                    isCompleted,
+                    tieBreakWinner
+                };
+                appState.matches.push(newMatch);
+                showToast('Partita registrata con successo!');
+            }
+
+            saveToStorage();
+            recalculateLeague();
+            renderAll();
+        }
+
+        function editMatch(matchId) {
+            const match = appState.matches.find(m => m.id === matchId);
+            if (!match) return;
+
+            document.getElementById('editingMatchId').value = match.id;
+            document.getElementById('formTitle').textContent = 'Modifica Partita';
+            document.getElementById('submitBtnText').textContent = 'Aggiorna Partita';
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+
+            document.getElementById('matchDate').value = match.date;
+            document.getElementById('matchStatus').value = match.isCompleted ? 'completed' : 'incomplete';
+            document.getElementById('playerA1').value = match.teamA[0];
+            document.getElementById('playerA2').value = match.teamA[1];
+            document.getElementById('playerB1').value = match.teamB[0];
+            document.getElementById('playerB2').value = match.teamB[1];
+            document.getElementById('gamesA').value = match.gamesA;
+            document.getElementById('gamesB').value = match.gamesB;
+
+            if (match.tieBreakWinner) {
+                const radio = document.querySelector(`input[name="tieBreakWinner"][value="${match.tieBreakWinner}"]`);
+                if (radio) radio.checked = true;
+            }
+
+            updateFormUI();
+            document.getElementById('matchForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function cancelEditMatch(resetPreview = true) {
+            document.getElementById('editingMatchId').value = '';
+            document.getElementById('formTitle').textContent = 'Registra Partita';
+            document.getElementById('submitBtnText').textContent = 'Salva Partita e Aggiorna Classifica';
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+            setDefaultDate();
+            if (resetPreview) updateFormUI();
+        }
+
+        function confirmDeleteMatch(matchId) {
+            openConfirmModal(
+                'Elimina partita',
+                'Vuoi davvero eliminare questa partita? La classifica e i coefficienti delle partite successive verranno ricalcolati automaticamente.',
+                () => {
+                    appState.matches = appState.matches.filter(m => m.id !== matchId);
+                    if (document.getElementById('editingMatchId').value === matchId) {
+                        cancelEditMatch(false);
+                    }
+                    saveToStorage();
+                    recalculateLeague();
+                    renderAll();
+                    showToast('Partita eliminata e classifica ricalcolata.');
+                }
+            );
+        }
+
+        // ==========================================
+        // RENDERING: MATCH HISTORY
+        // ==========================================
+        function getPlayerName(id) {
+            const p = appState.players.find(item => item.id === id);
+            return p ? p.name : 'Sconosciuto';
+        }
+
+        function formatDateIT(dateStr) {
+            if (!dateStr) return '';
+            const parts = dateStr.split('-');
+            if (parts.length !== 3) return dateStr;
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+
+        function renderMatchHistory() {
+            const container = document.getElementById('matchHistoryList');
+            const badge = document.getElementById('matchCountBadge');
+            badge.textContent = calculatedMatches.length;
+
+            if (calculatedMatches.length === 0) {
+                container.innerHTML = `
+                    <div class="p-10 text-center space-y-3">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                            <i data-lucide="calendar-plus" class="w-6 h-6"></i>
+                        </div>
+                        <div class="text-sm font-bold text-slate-700">Nessuna partita registrata</div>
+                        <p class="text-xs text-slate-500 max-w-sm mx-auto">
+                            Inserisci il risultato del primo set qui sopra oppure carica una simulazione dal menu <strong>Dati</strong> per vedere come funzionano i coefficienti.
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Show most recent matches first in UI, keeping original match number (#1, #2...)
+            const reversed = calculatedMatches
+                .map((m, idx) => ({ ...m, matchNumber: idx + 1 }))
+                .reverse();
+
+            container.innerHTML = reversed.map(match => {
+                const aWon = match.isCompleted && match.winnerPair === 'A';
+                const bWon = match.isCompleted && match.winnerPair === 'B';
+                const isTieBreakSet = match.isCompleted && match.gamesA === match.gamesB;
+
+                const statusBadge = match.isCompleted
+                    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-court-100 text-court-800">
+                         <i data-lucide="check" class="w-3 h-3"></i> Completata${isTieBreakSet ? ' (TB)' : ''}
+                       </span>`
+                    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-800">
+                         <i data-lucide="clock" class="w-3 h-3"></i> Incompiuta
+                       </span>`;
+
+                const restingName = match.restingPlayerId ? getPlayerName(match.restingPlayerId) : '-';
+
+                const renderPlayerChip = (pid) => {
+                    const b = match.breakdown[pid];
+                    if (!b) return '';
+                    return `
+                        <div class="flex items-center justify-between text-xs py-1 px-2 rounded-lg bg-slate-50 border border-slate-100">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="font-semibold text-slate-800 truncate">${escapeHtml(getPlayerName(pid))}</span>
+                                <span class="text-[10px] font-medium text-slate-400 shrink-0">(${b.rankBefore}° &bull; ${b.multiplier.toFixed(2)}x)</span>
+                            </div>
+                            <div class="font-bold text-court-800 tabular-nums shrink-0 ml-2" title="${b.gamesWon} games + ${b.winBonus} bonus × ${b.multiplier}">
+                                +${formatNum(b.finalPoints)} pt
+                            </div>
+                        </div>
+                    `;
+                };
+
+                return `
+                    <div class="p-4 sm:p-5 hover:bg-slate-50/60 transition space-y-3">
+                        <!-- Top Meta Row -->
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 text-xs">
+                                <span class="font-extrabold text-slate-400">#${match.matchNumber}</span>
+                                <span class="font-semibold text-slate-700">${formatDateIT(match.date)}</span>
+                                ${statusBadge}
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <span class="text-xs text-slate-500 flex items-center gap-1">
+                                    <i data-lucide="coffee" class="w-3.5 h-3.5 text-slate-400"></i> Riposa: <strong class="text-slate-700">${escapeHtml(restingName)}</strong>
+                                </span>
+                                <div class="flex items-center gap-1">
+                                    <button onclick="editMatch('${match.id}')" class="p-1.5 text-slate-400 hover:text-court-700 hover:bg-court-50 rounded-lg transition cursor-pointer" title="Modifica partita">
+                                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                                    </button>
+                                    <button onclick="confirmDeleteMatch('${match.id}')" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer" title="Elimina partita">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Score & Teams Grid -->
+                        <div class="grid grid-cols-1 md:grid-cols-11 gap-3 items-center">
+                            <!-- Team A -->
+                            <div class="md:col-span-5 p-3 rounded-2xl border ${aWon ? 'bg-court-50/70 border-court-300' : 'bg-white border-slate-200/80'} space-y-1.5">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider ${aWon ? 'text-court-800' : 'text-slate-500'}">
+                                        Coppia A ${aWon ? '🏆' : ''}
+                                    </span>
+                                    <span class="text-lg font-extrabold tabular-nums ${aWon ? 'text-court-800' : 'text-slate-700'}">${match.gamesA}</span>
+                                </div>
+                                ${match.teamA.map(renderPlayerChip).join('')}
+                            </div>
+
+                            <!-- VS Divider -->
+                            <div class="md:col-span-1 text-center">
+                                <span class="inline-block px-2 py-1 rounded-lg bg-slate-100 text-[11px] font-extrabold text-slate-400">VS</span>
+                            </div>
+
+                            <!-- Team B -->
+                            <div class="md:col-span-5 p-3 rounded-2xl border ${bWon ? 'bg-court-50/70 border-court-300' : 'bg-white border-slate-200/80'} space-y-1.5">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider ${bWon ? 'text-court-800' : 'text-slate-500'}">
+                                        Coppia B ${bWon ? '🏆' : ''}
+                                    </span>
+                                    <span class="text-lg font-extrabold tabular-nums ${bWon ? 'text-court-800' : 'text-slate-700'}">${match.gamesB}</span>
+                                </div>
+                                ${match.teamB.map(renderPlayerChip).join('')}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderAll() {
+            renderStandings();
+            renderMatchHistory();
+            updateFormUI();
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // MODALS & DATA ACTIONS
+        // ==========================================
+        function openPlayersModal() {
+            const container = document.getElementById('playerInputsContainer');
+            container.innerHTML = appState.players.map((p, idx) => `
+                <div class="flex items-center gap-2.5">
+                    <span class="w-6 text-xs font-bold text-slate-400 text-right">#${idx + 1}</span>
+                    <input type="text" id="editPlayerName_${p.id}" value="${escapeHtml(p.name)}" required maxlength="24"
+                        class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-court-600 focus:bg-white">
+                </div>
+            `).join('');
+            document.getElementById('playersModal').classList.remove('hidden');
+        }
+
+        function closePlayersModal() {
+            document.getElementById('playersModal').classList.add('hidden');
+        }
+
+        function savePlayerNames(event) {
+            event.preventDefault();
+            appState.players = appState.players.map(p => {
+                const input = document.getElementById(`editPlayerName_${p.id}`);
+                const val = input ? input.value.trim() : p.name;
+                return {
+                    ...p,
+                    name: val || p.name
+                };
+            });
+            saveToStorage();
+            recalculateLeague();
+            populatePlayerSelects();
+            renderAll();
+            closePlayersModal();
+            showToast('Nomi dei giocatori aggiornati!');
+        }
+
+        function openRulesModal() {
+            document.getElementById('rulesModal').classList.remove('hidden');
+        }
+
+        function closeRulesModal() {
+            document.getElementById('rulesModal').classList.add('hidden');
+        }
+
+        function toggleDataMenu() {
+            document.getElementById('dataMenu').classList.toggle('hidden');
+        }
+
+        function exportData() {
+            document.getElementById('dataMenu').classList.add('hidden');
+            const dataStr = JSON.stringify(appState, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const dateStr = new Date().toISOString().split('T')[0];
+            a.href = url;
+            a.download = `torneo-doppio-5_${dateStr}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON scaricato!');
+        }
+
+        function importData(event) {
+            document.getElementById('dataMenu').classList.add('hidden');
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!Array.isArray(parsed.players) || parsed.players.length !== 5 || !Array.isArray(parsed.matches)) {
+                        throw new Error('Formato file non valido');
+                    }
+                    appState = {
+                        players: parsed.players,
+                        matches: parsed.matches
+                    };
+                    saveToStorage();
+                    recalculateLeague();
+                    populatePlayerSelects();
+                    renderAll();
+                    showToast('Dati importati correttamente!');
+                } catch (err) {
+                    showToast('Errore: file JSON non valido.');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function confirmLoadSampleData() {
+            document.getElementById('dataMenu').classList.add('hidden');
+            openConfirmModal(
+                'Carica dati simulati',
+                'Sostituire le partite attuali con 5 partite di esempio (una rotazione completa da 5 turni) per testare il sistema?',
+                () => {
+                    const today = new Date().toISOString().split('T')[0];
+                    appState.matches = [
+                        {
+                            id: 'sample_1',
+                            createdAt: 1000,
+                            date: today,
+                            teamA: ['p1', 'p2'],
+                            teamB: ['p3', 'p4'],
+                            gamesA: 6,
+                            gamesB: 3,
+                            isCompleted: true,
+                            tieBreakWinner: null
+                        },
+                        {
+                            id: 'sample_2',
+                            createdAt: 2000,
+                            date: today,
+                            teamA: ['p1', 'p5'],
+                            teamB: ['p2', 'p3'],
+                            gamesA: 6,
+                            gamesB: 6,
+                            isCompleted: true,
+                            tieBreakWinner: 'A'
+                        },
+                        {
+                            id: 'sample_3',
+                            createdAt: 3000,
+                            date: today,
+                            teamA: ['p4', 'p5'],
+                            teamB: ['p1', 'p3'],
+                            gamesA: 6,
+                            gamesB: 4,
+                            isCompleted: true,
+                            tieBreakWinner: null
+                        },
+                        {
+                            id: 'sample_4',
+                            createdAt: 4000,
+                            date: today,
+                            teamA: ['p2', 'p4'],
+                            teamB: ['p1', 'p5'],
+                            gamesA: 5,
+                            gamesB: 4,
+                            isCompleted: false, // Partita incompiuta
+                            tieBreakWinner: null
+                        },
+                        {
+                            id: 'sample_5',
+                            createdAt: 5000,
+                            date: today,
+                            teamA: ['p3', 'p5'],
+                            teamB: ['p2', 'p4'],
+                            gamesA: 6,
+                            gamesB: 2,
+                            isCompleted: true,
+                            tieBreakWinner: null
+                        }
+                    ];
+                    cancelEditMatch(false);
+                    saveToStorage();
+                    recalculateLeague();
+                    renderAll();
+                    showToast('5 partite simulate caricate!');
+                }
+            );
+        }
+
+        function confirmResetTournament() {
+            document.getElementById('dataMenu').classList.add('hidden');
+            openConfirmModal(
+                'Azzera tutte le partite',
+                'Tutte le partite registrate verranno cancellate e la classifica tornerà a zero (i nomi dei giocatori resteranno salvati).',
+                () => {
+                    appState.matches = [];
+                    cancelEditMatch(false);
+                    saveToStorage();
+                    recalculateLeague();
+                    renderAll();
+                    showToast('Torneo azzerato.');
+                }
+            );
+        }
+
+        // Custom Confirm Modal Helpers
+        let pendingConfirmAction = null;
+        function openConfirmModal(title, text, onConfirm) {
+            document.getElementById('confirmTitle').textContent = title;
+            document.getElementById('confirmText').textContent = text;
+            pendingConfirmAction = onConfirm;
+            document.getElementById('confirmOkBtn').onclick = () => {
+                if (pendingConfirmAction) pendingConfirmAction();
+                closeConfirmModal();
+            };
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
+            pendingConfirmAction = null;
+        }
+
+        // Toast Helper
+        let toastTimeout = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').textContent = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3200);
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // Boot app
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>

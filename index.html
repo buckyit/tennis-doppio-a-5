@@ -86,7 +86,10 @@
                     <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight flex items-center gap-2">
                         Doppio a 5 <span class="text-xs font-semibold uppercase tracking-wider bg-court-700 text-ball-400 px-2 py-0.5 rounded-full">1 Set</span>
                     </h1>
-                    <p class="text-xs text-court-100/80 hidden sm:block">Punti games + bonus vittoria bilanciati per classifica</p>
+                    <div id="syncStatusBar" class="flex items-center gap-1.5 text-[11px] text-court-100/90 mt-0.5">
+                        <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span id="syncText">Connessione a Firebase Cloud...</span>
+                    </div>
                 </div>
             </div>
 
@@ -132,6 +135,27 @@
         <div class="bg-court-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-court-700 flex items-center gap-3 text-sm font-medium">
             <span id="toastIcon" class="w-2.5 h-2.5 rounded-full bg-ball-400"></span>
             <span id="toastMessage">Operazione completata</span>
+        </div>
+    </div>
+
+    <!-- Firebase Permission / Connection Alert Banner -->
+    <div id="firebaseErrorBanner" class="hidden max-w-6xl w-full mx-auto px-4 pt-4">
+        <div class="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs space-y-2 shadow-xs">
+            <div class="font-bold text-sm flex items-center gap-2 text-red-700">
+                <i data-lucide="shield-alert" class="w-5 h-5 shrink-0"></i>
+                <span id="firebaseErrorTitle">Errore di accesso a Firebase Firestore</span>
+            </div>
+            <p id="firebaseErrorDesc" class="leading-relaxed">
+                Verifica che Cloud Firestore sia attivo nella console Firebase e che le regole di sicurezza consentano lettura e scrittura.
+            </p>
+            <pre class="p-2.5 rounded-xl bg-red-950 text-red-100 overflow-x-auto text-[11px] font-mono">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /tournaments/{docId} {
+      allow read, write: if true;
+    }
+  }
+}</pre>
         </div>
     </div>
 
@@ -336,7 +360,7 @@
 
     <!-- Footer -->
     <footer class="max-w-6xl w-full mx-auto px-4 py-6 text-center text-xs text-slate-400">
-        Dati salvati automaticamente nel browser &bull; Usa il menu <strong>Dati</strong> in alto per esportare un backup JSON.
+        Sincronizzato in tempo reale con <strong>Firebase Cloud Firestore</strong> (progetto: <code>tennis-club-5</code>) &bull; Usa il menu <strong>Dati</strong> per backup JSON.
     </footer>
 
     <!-- MODAL: GESTIONE GIOCATORI -->
@@ -443,44 +467,81 @@
         </div>
     </div>
 
-    <script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+        // ==========================================
+        // FIREBASE CONFIGURATION (tennis-club-5)
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyBAPy-nrli02Gq09zR3Wywwv30H7wKQ2vw",
+            authDomain: "tennis-club-5.firebaseapp.com",
+            projectId: "tennis-club-5",
+            storageBucket: "tennis-club-5.firebasestorage.app",
+            messagingSenderId: "822882699037",
+            appId: "1:822882699037:web:01f9a93fa5b67bbdbc83f4"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const TOURNAMENT_DOC_REF = doc(db, "tournaments", "tennis5_main");
+
         // ==========================================
         // STATE & CONSTANTS
         // ==========================================
-        const STORAGE_KEY = 'tennis_doppio_5_data_v1';
+        const LOCAL_CACHE_KEY = 'tennis_doppio_5_cache_v2';
 
         // Coefficienti per posizione pre-partita (indice 0 = 1° posto ... indice 4 = 5° posto)
         const RANK_MULTIPLIERS = [0.85, 0.95, 1.00, 1.10, 1.20];
 
         const DEFAULT_PLAYERS = [
-            { id: 'p1', name: 'Marco' },
-            { id: 'p2', name: 'Luca' },
-            { id: 'p3', name: 'Andrea' },
-            { id: 'p4', name: 'Matteo' },
-            { id: 'p5', name: 'Davide' }
+            { id: 'p1', name: 'Giocatore 1' },
+            { id: 'p2', name: 'Giocatore 2' },
+            { id: 'p3', name: 'Giocatore 3' },
+            { id: 'p4', name: 'Giocatore 4' },
+            { id: 'p5', name: 'Giocatore 5' }
         ];
 
         let appState = {
             players: JSON.parse(JSON.stringify(DEFAULT_PLAYERS)),
-            matches: [] // Array of match objects
+            matches: []
         };
 
         let sortMode = 'total'; // 'total' | 'avg'
-        let calculatedMatches = []; // Matches enriched with pre-match ranks & points breakdown
-        let currentStandings = [];  // Current leaderboard sorted by rank (1st to 5th)
+        let calculatedMatches = [];
+        let currentStandings = [];
+        let isCloudReady = false;
 
         // ==========================================
-        // INITIALIZATION & PERSISTENCE
+        // INITIALIZATION & FIRESTORE REALTIME SYNC
         // ==========================================
+        function setSyncIndicator(status, message) {
+            const dot = document.getElementById('syncDot');
+            const text = document.getElementById('syncText');
+            if (!dot || !text) return;
+
+            text.textContent = message;
+            if (status === 'connected') {
+                dot.className = 'w-2 h-2 rounded-full bg-ball-400';
+            } else if (status === 'saving') {
+                dot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-ping';
+            } else if (status === 'error') {
+                dot.className = 'w-2 h-2 rounded-full bg-red-500';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+            }
+        }
+
         function initApp() {
-            loadFromStorage();
+            loadLocalCache();
             setDefaultDate();
             recalculateLeague();
             populatePlayerSelects();
             renderAll();
             lucide.createIcons();
+            startFirestoreSync();
 
-            // Close dropdown if clicking outside
             document.addEventListener('click', (e) => {
                 const wrapper = document.getElementById('dataMenuWrapper');
                 const menu = document.getElementById('dataMenu');
@@ -490,9 +551,68 @@
             });
         }
 
-        function loadFromStorage() {
+        function startFirestoreSync() {
+            setSyncIndicator('connecting', 'Connessione a Firebase Cloud...');
+
+            onSnapshot(TOURNAMENT_DOC_REF, async (snapshot) => {
+                document.getElementById('firebaseErrorBanner').classList.add('hidden');
+
+                if (!snapshot.exists()) {
+                    // Primo avvio assoluto su Firestore: inizializza il documento condiviso
+                    try {
+                        await setDoc(TOURNAMENT_DOC_REF, {
+                            players: appState.players,
+                            matches: appState.matches,
+                            updatedAt: Date.now()
+                        });
+                        isCloudReady = true;
+                        setSyncIndicator('connected', 'Sincronizzato con Cloud');
+                    } catch (err) {
+                        handleFirestoreError(err);
+                    }
+                    return;
+                }
+
+                const data = snapshot.data();
+                if (Array.isArray(data.players) && data.players.length === 5) {
+                    appState.players = data.players;
+                }
+                if (Array.isArray(data.matches)) {
+                    appState.matches = data.matches;
+                }
+
+                isCloudReady = true;
+                saveLocalCache();
+                recalculateLeague();
+                populatePlayerSelects();
+                renderAll();
+                setSyncIndicator('connected', 'Sincronizzato in tempo reale');
+            }, (error) => {
+                handleFirestoreError(error);
+            });
+        }
+
+        function handleFirestoreError(error) {
+            console.error('Errore Firestore:', error);
+            setSyncIndicator('error', 'Errore sincronizzazione Cloud');
+            const banner = document.getElementById('firebaseErrorBanner');
+            const title = document.getElementById('firebaseErrorTitle');
+            const desc = document.getElementById('firebaseErrorDesc');
+
+            if (error && error.code === 'permission-denied') {
+                title.textContent = 'Permessi Firestore mancanti (permission-denied)';
+                desc.textContent = 'La modalità test di Firestore potrebbe essere scaduta o non attiva. Vai nella Console Firebase > Firestore Database > Regole e incolla queste regole:';
+            } else {
+                title.textContent = 'Impossibile connettersi a Cloud Firestore';
+                desc.textContent = `Dettaglio errore: ${error?.message || 'Errore di rete'}. Assicurati di aver creato il database Firestore nella console Firebase.`;
+            }
+            banner.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function loadLocalCache() {
             try {
-                const raw = localStorage.getItem(STORAGE_KEY);
+                const raw = localStorage.getItem(LOCAL_CACHE_KEY);
                 if (raw) {
                     const parsed = JSON.parse(raw);
                     if (Array.isArray(parsed.players) && parsed.players.length === 5) {
@@ -503,16 +623,31 @@
                     }
                 }
             } catch (err) {
-                console.error('Errore lettura localStorage:', err);
+                console.error('Errore lettura cache locale:', err);
             }
         }
 
-        function saveToStorage() {
+        function saveLocalCache() {
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(appState));
             } catch (err) {
-                console.error('Errore salvataggio localStorage:', err);
-                showToast('Attenzione: impossibile salvare nei dati locali del browser.');
+                console.error('Errore salvataggio cache locale:', err);
+            }
+        }
+
+        async function saveStateToCloud() {
+            saveLocalCache();
+            setSyncIndicator('saving', 'Salvataggio su Cloud...');
+            try {
+                await setDoc(TOURNAMENT_DOC_REF, {
+                    players: appState.players,
+                    matches: appState.matches,
+                    updatedAt: Date.now()
+                });
+                setSyncIndicator('connected', 'Sincronizzato in tempo reale');
+            } catch (err) {
+                handleFirestoreError(err);
+                showToast('Errore durante il salvataggio su Firebase!');
             }
         }
 
@@ -525,13 +660,12 @@
         // CHRONOLOGICAL RECALCULATION ENGINE
         // ==========================================
         /**
-         * Sorts players to determine exact rank (1st to 5th) at any point in time.
-         * Tie-breakers:
-         * 1. Total Points (desc)
-         * 2. Average Points per match (desc)
-         * 3. Games difference (won - lost) (desc)
-         * 4. Games won (desc)
-         * 5. Initial player index (asc)
+         * Spareggio pre-partita:
+         * 1. Punti Totali (desc)
+         * 2. Media Punti / Partita (desc)
+         * 3. Vittorie (desc)
+         * 4. Differenza Games (vinti - persi) (desc)
+         * 5. Ordine iniziale giocatore (asc)
          */
         function sortStandingsForRanking(statsMap) {
             return appState.players
@@ -550,24 +684,18 @@
                 .sort((a, b) => {
                     if (Math.abs(b.points - a.points) > 0.0001) return b.points - a.points;
                     if (Math.abs(b.avgPoints - a.avgPoints) > 0.0001) return b.avgPoints - a.avgPoints;
+                    if (b.wins !== a.wins) return b.wins - a.wins;
                     if (b.gameDiff !== a.gameDiff) return b.gameDiff - a.gameDiff;
-                    if (b.gamesWon !== a.gamesWon) return b.gamesWon - a.gamesWon;
                     return a.initialIdx - b.initialIdx;
                 });
         }
 
-        /**
-         * Replays all matches in chronological order so each match uses
-         * the exact leaderboard ranking immediately before that match was played.
-         */
         function recalculateLeague() {
-            // Sort matches chronologically by date, then by creation timestamp/order
             const orderedMatches = [...appState.matches].sort((a, b) => {
                 if (a.date !== b.date) return a.date.localeCompare(b.date);
                 return (a.createdAt || 0) - (b.createdAt || 0);
             });
 
-            // Initialize zeroed stats for all 5 players
             const statsMap = {};
             appState.players.forEach(p => {
                 statsMap[p.id] = {
@@ -580,9 +708,8 @@
             });
 
             calculatedMatches = orderedMatches.map(match => {
-                // 1. Determine standings BEFORE this match
                 const preStandings = sortStandingsForRanking(statsMap);
-                const preRankMap = {}; // playerId -> { rank: 1..5, multiplier: 0.85..1.20 }
+                const preRankMap = {};
                 preStandings.forEach((p, idx) => {
                     preRankMap[p.id] = {
                         rank: idx + 1,
@@ -590,20 +717,17 @@
                     };
                 });
 
-                // 2. Determine winning pair (if completed)
-                let winnerPair = null; // 'A' | 'B' | null
+                let winnerPair = null;
                 if (match.isCompleted) {
                     if (match.gamesA > match.gamesB) {
                         winnerPair = 'A';
                     } else if (match.gamesB > match.gamesA) {
                         winnerPair = 'B';
                     } else {
-                        // Equal games (e.g. 6-6), tie-break winner decides the +3 win bonus
                         winnerPair = match.tieBreakWinner || 'A';
                     }
                 }
 
-                // 3. Calculate points for each of the 4 active players
                 const playerBreakdowns = {};
                 const activeIds = [...match.teamA, ...match.teamB];
                 const restingPlayer = appState.players.find(p => !activeIds.includes(p.id));
@@ -626,7 +750,6 @@
                         wonSet
                     };
 
-                    // Update running stats
                     statsMap[pid].points = roundPoints(statsMap[pid].points + finalPoints);
                     statsMap[pid].played += 1;
                     if (wonSet) statsMap[pid].wins += 1;
@@ -652,7 +775,6 @@
                         wonSet
                     };
 
-                    // Update running stats
                     statsMap[pid].points = roundPoints(statsMap[pid].points + finalPoints);
                     statsMap[pid].played += 1;
                     if (wonSet) statsMap[pid].wins += 1;
@@ -668,7 +790,6 @@
                 };
             });
 
-            // Final current standings (always ranked 1st to 5th by official points rule)
             currentStandings = sortStandingsForRanking(statsMap).map((p, idx) => ({
                 ...p,
                 officialRank: idx + 1,
@@ -720,7 +841,6 @@
                 else if (rank === 2) rankBadgeClass = 'bg-slate-200 text-slate-800 border-slate-300 font-bold';
                 else if (rank === 3) rankBadgeClass = 'bg-amber-100 text-amber-900 border-amber-200 font-bold';
 
-                // Multiplier badge styling
                 let multClass = 'bg-slate-100 text-slate-700';
                 if (player.nextMultiplier < 1) multClass = 'bg-clay-500/10 text-clay-600 border border-clay-500/20';
                 else if (player.nextMultiplier > 1) multClass = 'bg-court-600/10 text-court-700 border border-court-600/20';
@@ -775,7 +895,6 @@
                     `<option value="${p.id}">${escapeHtml(p.name)}</option>`
                 ).join('');
 
-                // Restore valid selection or assign distinct default player
                 if (currentValues[index] && appState.players.some(p => p.id === currentValues[index])) {
                     select.value = currentValues[index];
                 } else {
@@ -787,19 +906,15 @@
         }
 
         function onPlayerSelectChange(changedSlot) {
-            // Auto-swap if user selects a player already chosen in another slot
             const slots = ['A1', 'A2', 'B1', 'B2'];
             const changedEl = document.getElementById('player' + changedSlot);
             const newVal = changedEl.value;
 
-            // Find all currently selected values
             const values = {};
             slots.forEach(s => values[s] = document.getElementById('player' + s).value);
 
-            // Check if newVal exists in another slot
             const duplicateSlot = slots.find(s => s !== changedSlot && values[s] === newVal);
             if (duplicateSlot) {
-                // Find the player ID that is currently NOT in any of the 4 slots
                 const usedIds = Object.values(values);
                 const unusedPlayer = appState.players.find(p => !usedIds.includes(p.id));
                 if (unusedPlayer) {
@@ -810,14 +925,10 @@
             updateFormUI();
         }
 
-        /**
-         * Determines what the pre-match rankings are for the match currently being created/edited.
-         */
         function getPreMatchStandingsForForm() {
             const editingId = document.getElementById('editingMatchId').value;
             const dateVal = document.getElementById('matchDate').value;
 
-            // If we are not editing and date is >= latest match, currentStandings is exact!
             if (!editingId) {
                 const isLatest = calculatedMatches.length === 0 ||
                     dateVal >= calculatedMatches[calculatedMatches.length - 1].date;
@@ -829,7 +940,6 @@
                 }
             }
 
-            // Otherwise, simulate standings up to the point right before this match
             const editingMatch = editingId ? appState.matches.find(m => m.id === editingId) : null;
             const targetCreatedAt = editingMatch ? editingMatch.createdAt : Date.now();
 
@@ -902,7 +1012,6 @@
             const selectedIds = [pA1, pA2, pB1, pB2];
             const uniqueIds = new Set(selectedIds);
 
-            // Resting player badge
             const restingBadge = document.getElementById('restingPlayerBadge');
             if (uniqueIds.size === 4) {
                 const resting = appState.players.find(p => !uniqueIds.has(p.id));
@@ -913,7 +1022,6 @@
                 restingBadge.className = 'font-bold text-red-700 bg-red-50 px-2.5 py-1 rounded-lg border border-red-200';
             }
 
-            // Show/hide Tie-Break box
             const status = document.getElementById('matchStatus').value;
             const isCompleted = status === 'completed';
             const gamesA = parseInt(document.getElementById('gamesA').value, 10) || 0;
@@ -926,7 +1034,6 @@
                 tieBreakBox.classList.add('hidden');
             }
 
-            // Determine winner pair for preview
             let winnerPair = null;
             if (isCompleted) {
                 if (gamesA > gamesB) winnerPair = 'A';
@@ -937,7 +1044,6 @@
                 }
             }
 
-            // Live Preview Calculation
             const { standings: refStandings, isHistoricalInsert } = getPreMatchStandingsForForm();
             document.getElementById('previewContextLabel').textContent = isHistoricalInsert
                 ? 'Classifica alla data del match'
@@ -979,7 +1085,7 @@
             }).join('');
         }
 
-        function handleSaveMatch(event) {
+        async function handleSaveMatch(event) {
             event.preventDefault();
             const errorBox = document.getElementById('formError');
             errorBox.classList.add('hidden');
@@ -1030,7 +1136,7 @@
                     };
                 }
                 cancelEditMatch(false);
-                showToast('Partita aggiornata e classifica ricalcolata!');
+                showToast('Partita aggiornata su Cloud!');
             } else {
                 const newMatch = {
                     id: 'm_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
@@ -1044,12 +1150,12 @@
                     tieBreakWinner
                 };
                 appState.matches.push(newMatch);
-                showToast('Partita registrata con successo!');
+                showToast('Partita salvata e sincronizzata!');
             }
 
-            saveToStorage();
             recalculateLeague();
             renderAll();
+            await saveStateToCloud();
         }
 
         function editMatch(matchId) {
@@ -1091,16 +1197,16 @@
         function confirmDeleteMatch(matchId) {
             openConfirmModal(
                 'Elimina partita',
-                'Vuoi davvero eliminare questa partita? La classifica e i coefficienti delle partite successive verranno ricalcolati automaticamente.',
-                () => {
+                'Vuoi davvero eliminare questa partita per tutti i giocatori? La classifica verrà ricalcolata automaticamente.',
+                async () => {
                     appState.matches = appState.matches.filter(m => m.id !== matchId);
                     if (document.getElementById('editingMatchId').value === matchId) {
                         cancelEditMatch(false);
                     }
-                    saveToStorage();
                     recalculateLeague();
                     renderAll();
-                    showToast('Partita eliminata e classifica ricalcolata.');
+                    await saveStateToCloud();
+                    showToast('Partita eliminata su Cloud.');
                 }
             );
         }
@@ -1133,14 +1239,13 @@
                         </div>
                         <div class="text-sm font-bold text-slate-700">Nessuna partita registrata</div>
                         <p class="text-xs text-slate-500 max-w-sm mx-auto">
-                            Inserisci il risultato del primo set qui sopra oppure carica una simulazione dal menu <strong>Dati</strong> per vedere come funzionano i coefficienti.
+                            Inserisci il risultato del primo set qui sopra oppure carica una simulazione dal menu <strong>Dati</strong> per testare la rotazione.
                         </p>
                     </div>
                 `;
                 return;
             }
 
-            // Show most recent matches first in UI, keeping original match number (#1, #2...)
             const reversed = calculatedMatches
                 .map((m, idx) => ({ ...m, matchNumber: idx + 1 }))
                 .reverse();
@@ -1178,7 +1283,6 @@
 
                 return `
                     <div class="p-4 sm:p-5 hover:bg-slate-50/60 transition space-y-3">
-                        <!-- Top Meta Row -->
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2 text-xs">
                                 <span class="font-extrabold text-slate-400">#${match.matchNumber}</span>
@@ -1200,9 +1304,7 @@
                             </div>
                         </div>
 
-                        <!-- Score & Teams Grid -->
                         <div class="grid grid-cols-1 md:grid-cols-11 gap-3 items-center">
-                            <!-- Team A -->
                             <div class="md:col-span-5 p-3 rounded-2xl border ${aWon ? 'bg-court-50/70 border-court-300' : 'bg-white border-slate-200/80'} space-y-1.5">
                                 <div class="flex items-center justify-between mb-1">
                                     <span class="text-[11px] font-bold uppercase tracking-wider ${aWon ? 'text-court-800' : 'text-slate-500'}">
@@ -1213,12 +1315,10 @@
                                 ${match.teamA.map(renderPlayerChip).join('')}
                             </div>
 
-                            <!-- VS Divider -->
                             <div class="md:col-span-1 text-center">
                                 <span class="inline-block px-2 py-1 rounded-lg bg-slate-100 text-[11px] font-extrabold text-slate-400">VS</span>
                             </div>
 
-                            <!-- Team B -->
                             <div class="md:col-span-5 p-3 rounded-2xl border ${bWon ? 'bg-court-50/70 border-court-300' : 'bg-white border-slate-200/80'} space-y-1.5">
                                 <div class="flex items-center justify-between mb-1">
                                     <span class="text-[11px] font-bold uppercase tracking-wider ${bWon ? 'text-court-800' : 'text-slate-500'}">
@@ -1260,7 +1360,7 @@
             document.getElementById('playersModal').classList.add('hidden');
         }
 
-        function savePlayerNames(event) {
+        async function savePlayerNames(event) {
             event.preventDefault();
             appState.players = appState.players.map(p => {
                 const input = document.getElementById(`editPlayerName_${p.id}`);
@@ -1270,12 +1370,12 @@
                     name: val || p.name
                 };
             });
-            saveToStorage();
             recalculateLeague();
             populatePlayerSelects();
             renderAll();
             closePlayersModal();
-            showToast('Nomi dei giocatori aggiornati!');
+            await saveStateToCloud();
+            showToast('Nomi dei giocatori aggiornati su Cloud!');
         }
 
         function openRulesModal() {
@@ -1310,7 +1410,7 @@
             if (!file) return;
 
             const reader = new FileReader();
-            reader.onload = (e) => {
+            reader.onload = async (e) => {
                 try {
                     const parsed = JSON.parse(e.target.result);
                     if (!Array.isArray(parsed.players) || parsed.players.length !== 5 || !Array.isArray(parsed.matches)) {
@@ -1320,11 +1420,11 @@
                         players: parsed.players,
                         matches: parsed.matches
                     };
-                    saveToStorage();
                     recalculateLeague();
                     populatePlayerSelects();
                     renderAll();
-                    showToast('Dati importati correttamente!');
+                    await saveStateToCloud();
+                    showToast('Dati importati e caricati su Cloud!');
                 } catch (err) {
                     showToast('Errore: file JSON non valido.');
                 }
@@ -1337,71 +1437,21 @@
             document.getElementById('dataMenu').classList.add('hidden');
             openConfirmModal(
                 'Carica dati simulati',
-                'Sostituire le partite attuali con 5 partite di esempio (una rotazione completa da 5 turni) per testare il sistema?',
-                () => {
+                'Sostituire le partite attuali con 5 partite di esempio (una rotazione completa da 5 turni) per testare la sincronizzazione e i coefficienti?',
+                async () => {
                     const today = new Date().toISOString().split('T')[0];
                     appState.matches = [
-                        {
-                            id: 'sample_1',
-                            createdAt: 1000,
-                            date: today,
-                            teamA: ['p1', 'p2'],
-                            teamB: ['p3', 'p4'],
-                            gamesA: 6,
-                            gamesB: 3,
-                            isCompleted: true,
-                            tieBreakWinner: null
-                        },
-                        {
-                            id: 'sample_2',
-                            createdAt: 2000,
-                            date: today,
-                            teamA: ['p1', 'p5'],
-                            teamB: ['p2', 'p3'],
-                            gamesA: 6,
-                            gamesB: 6,
-                            isCompleted: true,
-                            tieBreakWinner: 'A'
-                        },
-                        {
-                            id: 'sample_3',
-                            createdAt: 3000,
-                            date: today,
-                            teamA: ['p4', 'p5'],
-                            teamB: ['p1', 'p3'],
-                            gamesA: 6,
-                            gamesB: 4,
-                            isCompleted: true,
-                            tieBreakWinner: null
-                        },
-                        {
-                            id: 'sample_4',
-                            createdAt: 4000,
-                            date: today,
-                            teamA: ['p2', 'p4'],
-                            teamB: ['p1', 'p5'],
-                            gamesA: 5,
-                            gamesB: 4,
-                            isCompleted: false, // Partita incompiuta
-                            tieBreakWinner: null
-                        },
-                        {
-                            id: 'sample_5',
-                            createdAt: 5000,
-                            date: today,
-                            teamA: ['p3', 'p5'],
-                            teamB: ['p2', 'p4'],
-                            gamesA: 6,
-                            gamesB: 2,
-                            isCompleted: true,
-                            tieBreakWinner: null
-                        }
+                        { id: 'sample_1', createdAt: 1000, date: today, teamA: ['p1', 'p2'], teamB: ['p3', 'p4'], gamesA: 6, gamesB: 3, isCompleted: true, tieBreakWinner: null },
+                        { id: 'sample_2', createdAt: 2000, date: today, teamA: ['p1', 'p5'], teamB: ['p2', 'p3'], gamesA: 6, gamesB: 6, isCompleted: true, tieBreakWinner: 'A' },
+                        { id: 'sample_3', createdAt: 3000, date: today, teamA: ['p4', 'p5'], teamB: ['p1', 'p3'], gamesA: 6, gamesB: 4, isCompleted: true, tieBreakWinner: null },
+                        { id: 'sample_4', createdAt: 4000, date: today, teamA: ['p2', 'p4'], teamB: ['p1', 'p5'], gamesA: 5, gamesB: 4, isCompleted: false, tieBreakWinner: null },
+                        { id: 'sample_5', createdAt: 5000, date: today, teamA: ['p3', 'p5'], teamB: ['p2', 'p4'], gamesA: 6, gamesB: 2, isCompleted: true, tieBreakWinner: null }
                     ];
                     cancelEditMatch(false);
-                    saveToStorage();
                     recalculateLeague();
                     renderAll();
-                    showToast('5 partite simulate caricate!');
+                    await saveStateToCloud();
+                    showToast('5 partite simulate caricate su Cloud!');
                 }
             );
         }
@@ -1410,19 +1460,18 @@
             document.getElementById('dataMenu').classList.add('hidden');
             openConfirmModal(
                 'Azzera tutte le partite',
-                'Tutte le partite registrate verranno cancellate e la classifica tornerà a zero (i nomi dei giocatori resteranno salvati).',
-                () => {
+                'Tutte le partite registrate verranno cancellate per tutti e la classifica tornerà a zero (i nomi dei giocatori resteranno salvati).',
+                async () => {
                     appState.matches = [];
                     cancelEditMatch(false);
-                    saveToStorage();
                     recalculateLeague();
                     renderAll();
-                    showToast('Torneo azzerato.');
+                    await saveStateToCloud();
+                    showToast('Torneo azzerato su Cloud.');
                 }
             );
         }
 
-        // Custom Confirm Modal Helpers
         let pendingConfirmAction = null;
         function openConfirmModal(title, text, onConfirm) {
             document.getElementById('confirmTitle').textContent = title;
@@ -1440,7 +1489,6 @@
             pendingConfirmAction = null;
         }
 
-        // Toast Helper
         let toastTimeout = null;
         function showToast(msg) {
             const toast = document.getElementById('toast');
@@ -1458,7 +1506,26 @@
             return div.innerHTML;
         }
 
-        // Boot app
+        // Expose functions to global scope for inline HTML event handlers (required in type="module")
+        window.openPlayersModal = openPlayersModal;
+        window.closePlayersModal = closePlayersModal;
+        window.savePlayerNames = savePlayerNames;
+        window.openRulesModal = openRulesModal;
+        window.closeRulesModal = closeRulesModal;
+        window.toggleDataMenu = toggleDataMenu;
+        window.exportData = exportData;
+        window.importData = importData;
+        window.confirmLoadSampleData = confirmLoadSampleData;
+        window.confirmResetTournament = confirmResetTournament;
+        window.closeConfirmModal = closeConfirmModal;
+        window.setSortMode = setSortMode;
+        window.onPlayerSelectChange = onPlayerSelectChange;
+        window.updateFormUI = updateFormUI;
+        window.handleSaveMatch = handleSaveMatch;
+        window.editMatch = editMatch;
+        window.cancelEditMatch = cancelEditMatch;
+        window.confirmDeleteMatch = confirmDeleteMatch;
+
         window.addEventListener('DOMContentLoaded', initApp);
     </script>
 </body>

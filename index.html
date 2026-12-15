@@ -194,7 +194,7 @@ service cloud.firestore {
                             <tr class="border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50/70">
                                 <th class="py-3 pl-5 pr-2 w-12 text-center">Pos</th>
                                 <th class="py-3 px-3">Giocatore</th>
-                                <th class="py-3 px-2 text-center" title="Moltiplicatore applicato nella prossima partita">Coeff. Next</th>
+                                <!--<th class="py-3 px-2 text-center" title="Moltiplicatore applicato nella prossima partita">Coeff. Next</th>-->
                                 <th class="py-3 px-3 text-right">Punti Tot</th>
                                 <th class="py-3 px-3 text-right">Media</th>
                                 <th class="py-3 px-3 text-center">PG / V</th>
@@ -858,11 +858,7 @@ service cloud.firestore {
                             <div class="font-bold text-slate-900">${escapeHtml(player.name)}</div>
                             <div class="text-[11px] text-slate-400 sm:hidden">Games: ${player.gamesWon}-${player.gamesLost}</div>
                         </td>
-                        <td class="py-3.5 px-2 text-center">
-                            <span class="inline-block px-2 py-0.5 rounded-lg text-xs font-bold tabular-nums ${multClass}">
-                                ${player.nextMultiplier.toFixed(2)}x
-                            </span>
-                        </td>
+                   
                         <td class="py-3.5 px-3 text-right tabular-nums ${isTotalPrimary ? 'font-extrabold text-base text-court-800' : 'font-semibold text-slate-600'}">
                             ${formatNum(player.points)}
                         </td>
